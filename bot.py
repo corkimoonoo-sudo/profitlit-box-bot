@@ -74,6 +74,7 @@ async def show(chat_id, text, markup, banner=False):
 
 @dp.message(CommandStart())
 async def start(message: Message):
+    track(message.from_user.id, 'start')
     await show(message.chat.id, WELCOME, HOME, True)
 
 
