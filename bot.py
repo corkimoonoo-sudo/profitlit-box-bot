@@ -31,9 +31,19 @@ def init_db():
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             delivered INTEGER DEFAULT 0)''')
         if 'delivered' not in [r[1] for r in db.execute('PRAGMA table_info(orders)')]:
-            db.execute('ALTER TABLE orders ADD COLUMN delivered INTEGER DEFAULT 0')
-
-
+            db.execute('ALTER TABLE orders ADD COLUMN delivered INTEGER DEFAULT 0')   
+        db.execute('''CREATE TABLE IF NOT EXISTS analytics (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            event TEXT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )''')
+def track(user_id, event):
+    with sqlite3.connect(DB) as db:
+        db.execute(
+            "INSERT INTO analytics (user_id, event) VALUES (?, ?)",
+            (user_id, event)
+        )
 def keys(*rows):
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=text, callback_data=data) for text, data in row]
