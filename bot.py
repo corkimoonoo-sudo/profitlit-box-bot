@@ -87,7 +87,16 @@ async def navigate(callback: CallbackQuery):
         await show_catalog(uid)
     elif callback.data == 'product':
         await show(uid, DESCRIPTION, CARD)
-    elif callback.data == 'help':
+            if os.path.isfile(PRODUCT_IMAGE):
+            await bot.send_photo(
+                uid,
+                FSInputFile(PRODUCT_IMAGE),
+                caption=DESCRIPTION,
+                parse_mode="HTML",
+                reply_markup=CARD
+            )
+        else:
+            await show(uid, DESCRIPTION, CARD)
         await show(uid, '💳 <b>Как купить</b>\n\nОткрой каталог, выбери товар и оплати счёт в Telegram Stars. PDF придёт автоматически.\n\n' + TERMS, BACK)
     elif callback.data == 'support':
         await support_info(uid)
