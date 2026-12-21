@@ -145,6 +145,7 @@ async def free_product(callback: CallbackQuery):
 
 @dp.callback_query(F.data == 'buy')
 async def buy(callback: CallbackQuery):
+    track(callback.from_user.id, 'buy')
     await callback.answer()
     if not os.path.isfile(PDF):
         await bot.send_message(callback.from_user.id, 'Товар временно недоступен.')
