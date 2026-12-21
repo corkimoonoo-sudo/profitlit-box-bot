@@ -194,7 +194,7 @@ async def test_pdf(message: Message):
     )
 
 
- async def main():
+async def main():
     init_db()
 
     app = web.Application()
