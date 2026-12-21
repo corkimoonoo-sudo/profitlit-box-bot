@@ -179,7 +179,22 @@ async def health(request):
     return web.Response(text="Bot is running")
 
 
-async def main():
+@dp.message(Command("testpdf"))
+async def test_pdf(message: Message):
+    if not ADMIN_ID or message.from_user.id != ADMIN_ID:
+        return
+
+    if not os.path.isfile(PDF):
+        await message.answer("PDF не найден")
+        return
+
+    await message.answer_document(
+        FSInputFile(PDF),
+        caption="Тестовая выдача товара"
+    )
+
+
+ async def main():
     init_db()
 
     app = web.Application()
