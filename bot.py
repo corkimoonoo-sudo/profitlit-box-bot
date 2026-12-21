@@ -1,220 +1,239 @@
-
 import os
 import asyncio
 import sqlite3
 import logging
-
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandStart, Command
-from aiogram.types import (
-    Message, CallbackQuery, LabeledPrice,
-    PreCheckoutQuery, InlineKeyboardMarkup,
-    InlineKeyboardButton, FSInputFile
-)
+from aiogram.types import (Message, CallbackQuery, LabeledPrice, PreCheckoutQuery,
+                           InlineKeyboardMarkup, InlineKeyboardButton, FSInputFile)
+from aiohttp import web
 
 logging.basicConfig(level=logging.INFO)
-
-TOKEN = os.getenv("BOT_TOKEN")
-ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
+TOKEN = os.getenv('BOT_TOKEN')
+ADMIN_ID = int(os.getenv('ADMIN_ID', '0'))
 PRICE = 99
-PRODUCT = "prompt_pack_v1"
-PDF = "products/prompts.pdf"
-
+PRODUCT = 'prompt_pack_v1'
+PDF = 'products/prompts.pdf'
+BANNER = 'products/banner.jpg'
+DB = 'data/shop.db'
 if not TOKEN:
-    raise RuntimeError("BOT_TOKEN is missing")
-
+    raise RuntimeError('BOT_TOKEN is missing')
 bot = Bot(TOKEN)
 dp = Dispatcher()
-
-os.makedirs("data", exist_ok=True)
+os.makedirs('data', exist_ok=True)
 
 
 def init_db():
-    with sqlite3.connect("data/shop.db") as db:
-        db.execute("""
-        CREATE TABLE IF NOT EXISTS orders (
-            charge_id TEXT PRIMARY KEY,
-            user_id INTEGER,
-            amount INTEGER,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-        """)
+    with sqlite3.connect(DB) as db:
+        db.execute('''CREATE TABLE IF NOT EXISTS orders (
+            charge_id TEXT PRIMARY KEY, user_id INTEGER, amount INTEGER,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            delivered INTEGER DEFAULT 0)''')
+        if 'delivered' not in [r[1] for r in db.execute('PRAGMA table_info(orders)')]:
+            db.execute('ALTER TABLE orders ADD COLUMN delivered INTEGER DEFAULT 0')
 
 
-def keyboard():
+def keys(*rows):
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(
-            text=f"Купить за ⭐ {PRICE}",
-            callback_data="buy"
-        )]
-    ])
+        [InlineKeyboardButton(text=text, callback_data=data) for text, data in row]
+        for row in rows])
+
+
+HOME = keys([('🛍 Каталог товаров', 'catalog')],
+            [('🔥 Популярные товары', 'product')],
+            [('💳 Как купить', 'help'), ('💬 Поддержка', 'support')],
+            [('📦 Мои покупки', 'orders')])
+BACK = keys([('⬅️ Главное меню', 'home')])
+CARD = keys([(f'Купить за ⭐ {PRICE}', 'buy')], [('⬅️ Назад в каталог', 'catalog')])
+WELCOME = '⚡ <b>ProfitBox | AI Store</b>\n\nТвой магазин цифровых возможностей.\n\n🧠 Промпты для нейросетей\n\nВыбери нужный раздел:'
+DESCRIPTION = ('📘 <b>Набор промптов для нейросетей</b>\n\n'
+               'Готовые запросы для работы с искусственным интеллектом.\n\n'
+               '📄 Формат: PDF\n🇷🇺 Язык: русский\n'
+               f'💎 Цена: {PRICE} Stars\n\nПосле оплаты файл придёт в этот чат.')
+TERMS = 'Цифровой товар выдаётся после успешной оплаты. Поддержка по вопросам покупки: /paysupport.'
+
+
+async def show(chat_id, text, markup, banner=False):
+    if banner and os.path.isfile(BANNER):
+        await bot.send_photo(chat_id, FSInputFile(BANNER), caption=text,
+                             parse_mode='HTML', reply_markup=markup)
+    else:
+        await bot.send_message(chat_id, text, parse_mode='HTML', reply_markup=markup)
 
 
 @dp.message(CommandStart())
 async def start(message: Message):
-    await message.answer(
-        "🛍 Добро пожаловать в ProfitlitBox!\n\n"
-        "📘 Набор промптов для нейросетей\n"
-        f"Цена: ⭐ {PRICE}\n\n"
-        "После оплаты PDF придёт автоматически.",
-        reply_markup=keyboard()
-    )
+    await show(message.chat.id, WELCOME, HOME, True)
 
 
-@dp.message(Command("catalog"))
+async def show_catalog(chat_id):
+    await show(chat_id, '🛍 <b>Каталог ProfitBox</b>\n\nВыбери товар:',
+               keys([(f'📘 Набор промптов · ⭐ {PRICE}', 'product')],
+                    [('⬅️ Главное меню', 'home')]))
+
+
+@dp.message(Command('catalog'))
 async def catalog(message: Message):
-    await start(message)
+    await show_catalog(message.chat.id)
 
 
-@dp.callback_query(F.data == "buy")
+@dp.callback_query(F.data.in_({'home', 'catalog', 'product', 'help', 'support', 'orders'}))
+async def navigate(callback: CallbackQuery):
+    await callback.answer()
+    uid = callback.from_user.id
+    if callback.data == 'home':
+        await show(uid, WELCOME, HOME, True)
+    elif callback.data == 'catalog':
+        await show_catalog(uid)
+    elif callback.data == 'product':
+        await show(uid, DESCRIPTION, CARD)
+    elif callback.data == 'help':
+        await show(uid, '💳 <b>Как купить</b>\n\nОткрой каталог, выбери товар и оплати счёт в Telegram Stars. PDF придёт автоматически.\n\n' + TERMS, BACK)
+    elif callback.data == 'support':
+        await support_info(uid)
+    else:
+        await purchases(uid)
+
+
+@dp.callback_query(F.data == 'buy')
 async def buy(callback: CallbackQuery):
     await callback.answer()
-
-    await bot.send_invoice(
-        chat_id=callback.from_user.id,
-        title="Набор промптов",
-        description="Цифровой PDF для работы с нейросетями",
-        payload=PRODUCT,
-        provider_token="",
-        currency="XTR",
-        prices=[
-            LabeledPrice(label="Набор промптов", amount=PRICE)
-        ]
-    )
+    if not os.path.isfile(PDF):
+        await bot.send_message(callback.from_user.id, 'Товар временно недоступен.')
+        return
+    await bot.send_invoice(chat_id=callback.from_user.id, title='Набор промптов',
+                           description='Цифровой PDF для работы с нейросетями',
+                           payload=PRODUCT, provider_token='', currency='XTR',
+                           prices=[LabeledPrice(label='Набор промптов', amount=PRICE)])
 
 
 @dp.pre_checkout_query()
 async def checkout(query: PreCheckoutQuery):
-    if query.invoice_payload != PRODUCT:
-        await query.answer(
-            ok=False,
-            error_message="Неизвестный товар"
-        )
-        return
+    if query.invoice_payload != PRODUCT or query.currency != 'XTR' or query.total_amount != PRICE:
+        await query.answer(ok=False, error_message='Неверный товар или сумма')
+    elif not os.path.isfile(PDF):
+        await query.answer(ok=False, error_message='Товар временно недоступен')
+    else:
+        await query.answer(ok=True)
 
-    if query.currency != "XTR" or query.total_amount != PRICE:
-        await query.answer(
-            ok=False,
-            error_message="Неверная сумма"
-        )
-        return
 
-    await query.answer(ok=True)
+async def deliver(uid, charge_id):
+    try:
+        await bot.send_document(uid, FSInputFile(PDF), caption='✅ Спасибо за покупку! Ваш товар.')
+    except Exception:
+        logging.exception('Delivery failed')
+        await bot.send_message(uid, 'Не удалось отправить PDF. Попробуй раздел «Мои покупки» или /paysupport.')
+        return
+    with sqlite3.connect(DB) as db:
+        db.execute('UPDATE orders SET delivered=1 WHERE charge_id=? AND user_id=?', (charge_id, uid))
 
 
 @dp.message(F.successful_payment)
 async def payment(message: Message):
     p = message.successful_payment
-
-    if p.invoice_payload != PRODUCT or p.currency != "XTR" or p.total_amount != PRICE:
-        await message.answer("Платёж требует проверки поддержки.")
+    if p.invoice_payload != PRODUCT or p.currency != 'XTR' or p.total_amount != PRICE:
+        await message.answer('Платёж требует проверки поддержки: /paysupport')
         return
+    uid = message.from_user.id
+    charge = p.telegram_payment_charge_id
+    with sqlite3.connect(DB) as db:
+        db.execute('INSERT OR IGNORE INTO orders (charge_id,user_id,amount) VALUES (?,?,?)', (charge,uid,p.total_amount))
+        row = db.execute('SELECT user_id, delivered FROM orders WHERE charge_id=?', (charge,)).fetchone()
+    if row[0] == uid and not row[1]:
+        await deliver(uid, charge)
 
-    charge_id = p.telegram_payment_charge_id
 
-    with sqlite3.connect("data/shop.db") as db:
-        cursor = db.execute(
-            "INSERT OR IGNORE INTO orders "
-            "(charge_id, user_id, amount) VALUES (?, ?, ?)",
-            (charge_id, message.from_user.id, p.total_amount)
-        )
-        is_new = cursor.rowcount == 1
-
-    if not is_new:
-        await message.answer("Этот заказ уже обработан.")
-        return
-
-    if os.path.isfile(PDF):
-        await message.answer_document(
-            FSInputFile(PDF),
-            caption="✅ Спасибо за покупку! Ваш товар."
-        )
+async def purchases(uid):
+    with sqlite3.connect(DB) as db:
+        row = db.execute('SELECT charge_id FROM orders WHERE user_id=? ORDER BY created_at DESC LIMIT 1', (uid,)).fetchone()
+    if row:
+        await deliver(uid, row[0])
     else:
-        await message.answer(
-            "Оплата получена, но PDF пока не загружен. "
-            "Обратитесь в поддержку."
-        )
-
-        if ADMIN_ID:
-            await bot.send_message(
-                ADMIN_ID,
-                f"Нет PDF! Заказ от пользователя {message.from_user.id}"
-            )
+        await show(uid, 'Покупки не найдены. Если ты уже оплатил товар, обратись в /paysupport.', BACK)
 
 
-@dp.message(Command("terms"))
+@dp.message(Command('terms'))
 async def terms(message: Message):
-    await message.answer(
-        "Условия: цифровой товар выдаётся после успешной оплаты. "
-        "Поддержка по вопросам покупки доступна через /paysupport."
-    )
+    await message.answer(TERMS, reply_markup=BACK)
 
 
-@dp.message(Command("paysupport"))
+async def support_info(uid):
+    await bot.send_message(uid, '💬 Для связи с поддержкой отправь /support и текст обращения одним сообщением. Не отправляй пароли или платёжные данные.', reply_markup=BACK)
+
+
+@dp.message(Command('paysupport'))
 async def paysupport(message: Message):
-    await message.answer(
-        "По вопросам оплаты обратитесь к владельцу магазина."
-    )
+    await support_info(message.chat.id)
 
 
-@dp.message(Command("stats"))
+@dp.message(Command('support'))
+async def support(message: Message):
+    parts = (message.text or '').split(maxsplit=1)
+    if len(parts) < 2:
+        await support_info(message.chat.id)
+        return
+    if not ADMIN_ID:
+        await message.answer('Поддержка пока недоступна.')
+        return
+    try:
+        await bot.send_message(ADMIN_ID, f'Обращение от {message.from_user.id}\n{parts[1][:3000]}\n\nОтвет: /reply {message.from_user.id} текст')
+    except Exception:
+        await message.answer('Не удалось отправить обращение. Попробуй позже.')
+        return
+    await message.answer('Обращение отправлено.')
+
+
+@dp.message(Command('reply'))
+async def reply(message: Message):
+    if not ADMIN_ID or message.from_user.id != ADMIN_ID:
+        return
+    parts = (message.text or '').split(maxsplit=2)
+    if len(parts) != 3 or not parts[1].isdigit():
+        await message.answer('Формат: /reply ID текст')
+        return
+    try:
+        await bot.send_message(int(parts[1]), '💬 ProfitBox: ' + parts[2])
+        await message.answer('Ответ отправлен.')
+    except Exception:
+        await message.answer('Не удалось отправить ответ.')
+
+
+@dp.message(Command('stats'))
 async def stats(message: Message):
     if not ADMIN_ID or message.from_user.id != ADMIN_ID:
         return
-
-    with sqlite3.connect("data/shop.db") as db:
-        count, total = db.execute(
-            "SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM orders"
-        ).fetchone()
-
-    await message.answer(
-        f"📊 Продажи: {count}\nПолучено: ⭐ {total}"
-    )
+    with sqlite3.connect(DB) as db:
+        count,total,delivered = db.execute('SELECT COUNT(*), COALESCE(SUM(amount),0), COALESCE(SUM(delivered),0) FROM orders').fetchone()
+    await message.answer(f'📊 Продажи: {count}\nПолучено: ⭐ {total}\nДоставлено: {delivered}')
 
 
-from aiohttp import web
-
-
-async def health(request):
-    return web.Response(text="Bot is running")
-
-
-@dp.message(Command("testpdf"))
+@dp.message(Command('testpdf'))
 async def test_pdf(message: Message):
     if not ADMIN_ID or message.from_user.id != ADMIN_ID:
         return
-
     if not os.path.isfile(PDF):
-        await message.answer("PDF не найден")
+        await message.answer('PDF не найден')
         return
+    await message.answer_document(FSInputFile(PDF), caption='Тестовая выдача товара')
 
-    await message.answer_document(
-        FSInputFile(PDF),
-        caption="Тестовая выдача товара"
-    )
+
+async def health(request):
+    return web.Response(text='Bot is running')
 
 
 async def main():
     init_db()
-
     app = web.Application()
-    app.router.add_get("/", health)
-
+    app.router.add_get('/', health)
     runner = web.AppRunner(app)
     await runner.setup()
-
-    site = web.TCPSite(
-        runner,
-        "0.0.0.0",
-        int(os.getenv("PORT", "10000"))
-    )
+    site = web.TCPSite(runner, '0.0.0.0', int(os.getenv('PORT','10000')))
     await site.start()
-
     try:
         await dp.start_polling(bot)
     finally:
         await runner.cleanup()
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     asyncio.run(main())
