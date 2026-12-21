@@ -125,6 +125,7 @@ async def navigate(callback: CallbackQuery):
 
 @dp.callback_query(F.data == 'free')
 async def free_product(callback: CallbackQuery):
+    track(callback.from_user.id, 'free')
     await callback.answer()
     await bot.send_document(
         callback.from_user.id,
