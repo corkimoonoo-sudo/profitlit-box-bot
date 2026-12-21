@@ -15,7 +15,8 @@ PRICE = 99
 PRODUCT = 'prompt_pack_v1'
 PDF = 'products/prompts.pdf'
 BANNER = "products/FDC660D3-3DCE-417A-849A-466962474070.png"
-PRODUCT_IMAGE = BANNER DB = 'data/shop.db'
+PRODUCT_IMAGE = BANNER 
+DB = 'data/shop.db'
 if not TOKEN:
     raise RuntimeError('BOT_TOKEN is missing')
 bot = Bot(TOKEN)
