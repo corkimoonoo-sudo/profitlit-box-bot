@@ -68,10 +68,15 @@ async def start(message: Message):
 
 
 async def show_catalog(chat_id):
-    await show(chat_id, '🛍 <b>Каталог ProfitBox</b>\n\nВыбери товар:',
-               keys([(f'📘 Набор промптов · ⭐ {PRICE}', 'product')],
-                    [('⬅️ Главное меню', 'home')]))
-
+    await show(
+        chat_id,
+        '🛍 <b>Каталог товаров</b>\n\nВыбери товар:',
+        keys([
+            [('🎁 Бесплатный набор', 'free')],
+            [(f'📘 Набор промптов · ⭐ {PRICE}', 'product')],
+            [('⬅️ Главное меню', 'home')]
+        ])
+    )
 
 @dp.message(Command('catalog'))
 async def catalog(message: Message):
@@ -103,6 +108,17 @@ async def navigate(callback: CallbackQuery):
         await support_info(uid)
     else:
         await purchases(uid)
+
+
+
+@dp.callback_query(F.data == 'free')
+async def free_product(callback: CallbackQuery):
+    await callback.answer()
+    await bot.send_document(
+        callback.from_user.id,
+        FSInputFile("products/profitbox_free.pdf"),
+        caption="🎁 Твой бесплатный набор ProfitBox!\n\nПолная коллекция: /catalog"
+    )
 
 
 @dp.callback_query(F.data == 'buy')
