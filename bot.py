@@ -118,7 +118,15 @@ async def free_product(callback: CallbackQuery):
     await bot.send_document(
         callback.from_user.id,
         FSInputFile("products/profitbox_free.pdf"),
-        caption="🎁 Твой бесплатный набор ProfitBox!\n\nПолная коллекция: /catalog"
+        caption=(
+            "🎁 Твой бесплатный набор готов!\n\n"
+            "Понравились промпты?\n"
+            "Получить полную коллекцию можно за 99 Stars."
+        ),
+        reply_markup=keys(
+            [(f'⭐ Полная версия — {PRICE} Stars', 'product')],
+            [('⬅️ Назад в каталог', 'catalog')]
+        )
     )
 
 
