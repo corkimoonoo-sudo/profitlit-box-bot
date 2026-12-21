@@ -104,6 +104,7 @@ async def navigate(callback: CallbackQuery):
     elif callback.data == 'catalog':
         await show_catalog(uid)
     elif callback.data == 'product':
+        track(uid, 'product')
         if os.path.isfile(PRODUCT_IMAGE):
             await bot.send_photo(
                 uid,
