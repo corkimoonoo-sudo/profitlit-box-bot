@@ -14,7 +14,7 @@ ADMIN_ID = int(os.getenv('ADMIN_ID', '0'))
 PRICE = 99
 PRODUCT = 'prompt_pack_v1'
 PDF = 'products/prompts.pdf'
-BANNER = 'products/banner.png' 
+BANNER = "products/banner.png"
 DB = 'data/shop.db'
 if not TOKEN:
     raise RuntimeError('BOT_TOKEN is missing')
