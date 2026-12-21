@@ -71,12 +71,13 @@ async def show_catalog(chat_id):
     await show(
         chat_id,
         '🛍 <b>Каталог товаров</b>\n\nВыбери товар:',
-        keys([
+        keys(
             [('🎁 Бесплатный набор', 'free')],
             [(f'📘 Набор промптов · ⭐ {PRICE}', 'product')],
             [('⬅️ Главное меню', 'home')]
-        ])
+        )
     )
+    
 
 @dp.message(Command('catalog'))
 async def catalog(message: Message):
