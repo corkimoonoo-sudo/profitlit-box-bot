@@ -253,8 +253,20 @@ async def stats(message: Message):
         return
     with sqlite3.connect(DB) as db:
         count,total,delivered = db.execute('SELECT COUNT(*), COALESCE(SUM(amount),0), COALESCE(SUM(delivered),0) FROM orders').fetchone()
-    await message.answer(f'📊 Продажи: {count}\nПолучено: ⭐ {total}\nДоставлено: {delivered}')
-
+        visitors = db.execute("SELECT COUNT(DISTINCT user_id) FROM analytics WHERE event='start'").fetchone()[0]
+        events = dict(db.execute("SELECT event, COUNT(*) FROM analytics GROUP BY event").fetchall())
+    conversion = count / visitors * 100 if visitors else 0
+    await message.answer(
+        f"📊 СТАТИСТИКА PROFITBOX\n\n"
+        f"👥 Посетители: {visitors}\n"
+        f"🎁 Запросы бесплатного набора: {events.get('free', 0)}\n"
+        f"📘 Просмотры товара: {events.get('product', 0)}\n"
+        f"🛒 Нажатия покупки: {events.get('buy', 0)}\n"
+        f"💳 Продажи: {count}\n"
+        f"📦 Доставлено: {delivered}\n"
+        f"📈 Продаж на посетителя: {conversion:.1f}%\n"
+        f"⭐ Выручка: {total or 0} Stars"
+    )
 
 @dp.message(Command('testpdf'))
 async def test_pdf(message: Message):
